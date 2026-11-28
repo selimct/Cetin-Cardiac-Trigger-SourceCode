@@ -93,6 +93,13 @@ prepped/
 !/data/live/p12/p12_out.parquet
 !/data/live/p12/p12_pelvis.parquet
 !/data/live/p12/p12_pelvis_gradient.parquet
+!/data/test/
+!/data/test/recording01.parquet
+!/data/test/recording02.parquet
+!/data/test/recording03.parquet
+!/data/test/recording04.parquet
+!/data/test/recording05.parquet
+!/data/test/recording06.parquet
 !/finished_models/
 /finished_models/**
 !/finished_models/base/

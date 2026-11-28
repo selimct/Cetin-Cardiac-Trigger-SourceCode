@@ -152,8 +152,9 @@ Options:
                              ECG2 peak phase relative to ECG1; default -30 degrees.
   -- --synthetic-independent-leads
                              Reproduce historical independent lead noise.
-  --save-synthetic          Also save each modified input to
-                             data/synthetic/main_<frequency>hz/pNN/<stem>_synthetic.parquet.
+  --save-synthetic          Also save each modified input under data/synthetic/
+                             as <stem>_synthetic.parquet, grouped by noise
+                             settings and by subject when the filename has one.
                              Includes raw ECGs and ecg1_syn/ecg2_syn/ecg3_syn.
                              Requires --synthetic-gradient. Predictions are
                              rerun even with --only-missing to save the data.
@@ -178,15 +179,13 @@ Examples:
   # Keep only compact caches and reports:
   ./metrics.sh synthetic --no-save-prepped
 
-  ./create_prediction_metrics.sh finished_models 'data/test/p04/*.parquet'
+  ./create_prediction_metrics.sh finished_models 'data/test/recording*.parquet'
 
   ./create_prediction_metrics.sh --synthetic-gradient --save-synthetic \
-     finished_models 'data/true/p*/*.parquet'
+     finished_models 'data/test/recording*.parquet'
 
   ./create_prediction_metrics.sh \
-     --model target_r_slope_cqm4ecg \
-     finished_models \
-      data/test/p04/p04_head.parquet
+     --model ecg3_delayed_100hz finished_models data/test/recording01.parquet
 USAGE
 }
 

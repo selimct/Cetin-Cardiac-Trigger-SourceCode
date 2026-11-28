@@ -265,8 +265,8 @@ current output and calibrated recovery output both participate. To evaluate only
 the current output, add `--no-recovery` to the same metrics command:
 
 ```bash
-./create_prediction_metrics.sh finished_models --model ecg3_recovery \
-  --no-recovery data/true/p02/p02_head.parquet
+./create_prediction_metrics.sh finished_models --recovery-models --model ecg3_recovery \
+  --no-recovery data/test/recording01.parquet
 ```
 
 Use the full six-recording selection below for the comparison. Current-only
@@ -427,10 +427,9 @@ For the fine-tuned example:
 
 ./create_prediction_metrics.sh models \
   --recovery-models --model slope_ecg3_frozen_recovery --model-variant tuned \
-  data/true/p02/p02_head.parquet \
-  data/true/p14/p14_heart.parquet data/true/p14/p14_head.parquet \
-  data/true/p16/p16_head.parquet data/true/p16/p16_heart.parquet \
-  data/true/p16/p16_pelvis.parquet
+  data/test/recording01.parquet data/test/recording02.parquet \
+  data/test/recording03.parquet data/test/recording04.parquet \
+  data/test/recording05.parquet data/test/recording06.parquet
 ```
 
 The Python Torch/TensorRT predictors and native deployment manifest/pipeline

@@ -12,8 +12,8 @@ usage() {
   cat <<'USAGE'
 Usage: ./metrics.sh [normal|synthetic] [options]
 
-Evaluate published non-recovery 100 Hz models in finished_models/ on the six preferred
-recordings: p02 head, p14 heart/head, p16 head/heart/pelvis.
+Evaluate published non-recovery 100 Hz models in finished_models/ on benchmark
+recordings recording01.parquet through recording06.parquet in data/test/.
 Both modes use --only-missing and generate pooled and per-input reports.
 Relative paths in additional options are resolved from the project root.
 
@@ -44,7 +44,7 @@ Options:
                             evaluating the other models. Repeatable.
   --recovery-models         Include recovery, frozen recovery, and LOPO recovery
                             model versions. Default: exclude recovery models.
-  --include-50hz      Also include 50 Hz models. Naming one with --model
+  --include-50hz             Also include 50 Hz models. Naming one with --model
                             explicitly selects it as well.
   --save-prepped            Keep full prediction/event parquets (default) under metrics/prepped/
                             with the same normal/synthetic/model subdirectories.
@@ -61,10 +61,10 @@ Options:
 Examples:
   ./metrics.sh normal
   ./metrics.sh normal --recovery-models
-  ./metrics.sh synthetic
+  ./metrics.sh synthetic --jobs 6
   ./metrics.sh normal --no-save-prepped
   ./metrics.sh normal --recovery-models --model ecg3 --model ecg3_recovery
-  ./metrics.sh normal --jobs 2
+  ./metrics.sh normal --jobs 6
   ./metrics.sh normal --add-model slope_ecg3_delayed_100hz --jobs 2
   ./metrics.sh --word-tables-only
   ./metrics.sh --word-tables-only --synthetic-dir metrics/synthetic_0p5
@@ -184,12 +184,12 @@ if [[ "$MODE" == "synthetic" ]]; then
   COMMAND+=(--synthetic-gradient)
 fi
 COMMAND+=(
-  data/true/p02/p02_head.parquet
-  data/true/p14/p14_head.parquet
-  data/true/p14/p14_heart.parquet
-  data/true/p16/p16_head.parquet
-  data/true/p16/p16_heart.parquet
-  data/true/p16/p16_pelvis.parquet
+  data/test/recording01.parquet
+  data/test/recording02.parquet
+  data/test/recording03.parquet
+  data/test/recording04.parquet
+  data/test/recording05.parquet
+  data/test/recording06.parquet
   "${FORWARDED_ARGS[@]}"
 )
 

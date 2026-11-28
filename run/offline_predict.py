@@ -33,7 +33,8 @@ approximating measured head artifacts. Each lead's power spectrum is retained.
 and aliases out-of-band components. ``--synthetic-noise-multiplier`` scales all
 added components together (default 1); raw ECG amplitudes are unchanged.
 ``--save-synthetic`` additionally writes the modified
-input to ``data/synthetic/[main_<frequency>hz/]pNN/<stem>_synthetic.parquet``.
+input as ``<stem>_synthetic.parquet`` under ``data/synthetic/``, grouped by
+noise settings and by subject when the input filename has a subject prefix.
 The input file is preserved. Default prediction output names gain
 ``_synthetic``; explicit output paths are used as supplied.
 """
@@ -356,7 +357,7 @@ def _live_predict_one(
             bands. Default -30 degrees approximates measured head artifacts.
         synthetic_independent_leads: Restore historical independent lead draws.
         save_synthetic: Also save the modified recording, including derived ECG3,
-            as data/synthetic/pNN/<stem>_synthetic.parquet, preserving the source.
+            under data/synthetic/, preserving the source.
             Requires synthetic_gradient.
     """
     if save_synthetic and not synthetic_gradient:
@@ -763,7 +764,7 @@ if __name__ == "__main__":
         action="store_true",
         help=(
             "Save raw ECGs plus ecg1_syn/ecg2_syn/ecg3_syn to "
-            "data/synthetic/[main_<frequency>hz/]pNN/<stem>_synthetic.parquet; "
+            "data/synthetic/ as <stem>_synthetic.parquet; "
             "requires --synthetic-gradient."
         ),
     )

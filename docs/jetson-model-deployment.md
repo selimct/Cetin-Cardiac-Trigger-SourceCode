@@ -48,17 +48,17 @@ qualification entrypoint from the project root as the ordinary user:
 
 ```bash
 bash run/qualify_model.sh \
-  --model-dir finished_models/ecg3/delayed_100hz \
+  --model-dir finished_models/base/delayed_100hz \
+  --baseline-dir models/baseline_50hz \
   --parity-input data/live/p05/p05_out.parquet \
-  --test-input data/live/p12/p12_out.parquet \
-  --uart-recording data/pmu/raw/uart/p13/p13_out.bin \
+  --test-input data/test/recording01.parquet \
+  --uart-recording data/uart/session.bin \
   --ecg3-source ecg2_minus_ecg1
 ```
 
-Replace the example model/recording paths with your selected finished model,
-validation recording(s), and genuinely held-out annotated test recording(s).
-Repeat `--parity-input` and `--test-input` for more coverage. The baseline defaults
-to `finished_models/ecg3`; select another with `--baseline-dir`. Best/tuned source
+Supply a 50 Hz baseline and a captured UART recording. Use representative
+validation recordings and held-out annotated test recordings.
+Repeat `--parity-input` and `--test-input` for more coverage. Best/tuned source
 variants have separate `--variant` and `--baseline-variant` options. The selected
 config supplies the model identity automatically.
 
@@ -187,12 +187,12 @@ Example, after substituting the actual model identity and source directory:
 
 ```bash
 MODEL_NAME=ecg3_delayed_100hz_full
-MODEL_DIR=finished_models/ecg3/delayed_100hz
+MODEL_DIR=finished_models/base/delayed_100hz
 BUNDLE="artifact/${MODEL_NAME}-jetson-$(date +%Y%m%d-%H%M%S)"
 bash prepare_model.sh "$MODEL_NAME" --model-dir "$MODEL_DIR" \
     --jetson-only --prepare-only --output-dir "$BUNDLE" \
     --validation-input data/live/p12/p12_out.parquet \
-    --validation-input data/live/p13/p13_out.parquet \
+    --validation-input data/live/p11/p11_out.parquet \
     --max-stream-samples 0 --ecg3-source ecg2_minus_ecg1 \
     --python /home/orin/envs/jet/bin/python
 ```
@@ -243,7 +243,7 @@ recorded UART groups through a private pseudo-terminal:
 ```bash
 /home/orin/envs/jet/bin/python run/jetson_paced_uart_check.py \
     --manifest "$BUNDLE/model/model.conf" \
-    --recording data/pmu/raw/uart/p13/p13_out.bin \
+    --recording data/uart/session.bin \
     --seconds 612 --output-dir "${BUNDLE}-paced"
 ```
 

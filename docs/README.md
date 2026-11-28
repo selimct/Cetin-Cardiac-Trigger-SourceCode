@@ -63,7 +63,8 @@ live_stack/
 ├── config/                  Runtime and acquisition settings
 ├── deploy/                  Service template and active model slot
 ├── data/                    Recordings and prepared datasets
-│   └── live/                Included annotated recordings, grouped by patient
+│   ├── live/                Included training recordings, grouped by patient
+│   └── test/                Six held-out benchmark recordings
 ├── finished_models/         Included Base, Slope and ECG-only delayed models
 ├── models/                  Training outputs, configurations, and predictions
 ├── build_native/            Generated native executables

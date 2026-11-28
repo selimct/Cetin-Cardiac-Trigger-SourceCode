@@ -503,19 +503,22 @@ def synthetic_output_path(
     input_path: str | Path,
     output_root: str | Path = "data/synthetic",
 ) -> Path:
-    """Place pNN-prefixed inputs under output_root/pNN with a synthetic suffix."""
+    """Save benchmark names at the output root and group other inputs by subject."""
     input_path = Path(input_path)
-    patient = re.match(r"^(p[0-9]+)(?=[_.-]|$)", input_path.stem, re.IGNORECASE)
-    if patient is None:
+    name = re.match(
+        r"^(?:(?P<subject>p[0-9]+)|recording[0-9]+)(?=[_.-]|$)",
+        input_path.stem,
+        re.IGNORECASE,
+    )
+    if name is None:
         raise ValueError(
             f"Cannot determine patient from {input_path.name!r}; "
-            "expected a filename starting with p01, p02, etc."
+            "expected a numbered recording or a subject prefix."
         )
-    destination = (
-        Path(output_root)
-        / patient.group(1).lower()
-        / f"{input_path.stem}_synthetic.parquet"
-    )
+    directory = Path(output_root)
+    if subject := name.group("subject"):
+        directory /= subject.lower()
+    destination = directory / f"{input_path.stem}_synthetic.parquet"
     if destination.resolve() == input_path.resolve():
         raise ValueError("Synthetic output must not overwrite the input file")
     return destination
@@ -526,13 +529,13 @@ def save_synthetic_parquet(
     input_path: str | Path,
     output_root: str | Path = "data/synthetic",
 ) -> Path:
-    """Save a modified frame under output_root/[config/]pNN/<stem>_synthetic.parquet.
+    """Save a modified frame under output_root/[config/]<stem>_synthetic.parquet.
 
     Call ``apply_synthetic_gradient`` first to add ecg1_syn/ecg2_syn/ecg3_syn
     alongside the original raw signals. Both versions are saved. A configured
     main frequency adds its config_id subdirectory; nondefault strength adds a
     noise_x<multiplier> directory. Metadata survives in Parquet.
-    The patient comes from the input filename prefix. The index is preserved,
+    A subject prefix adds a subject subdirectory. The index is preserved,
     directories are created as needed, and an existing synthetic output at the
     same path is replaced. The input path itself is never overwritten.
     """

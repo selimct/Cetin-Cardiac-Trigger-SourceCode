@@ -1,7 +1,7 @@
 """Check export completeness and the public GUI's backend file interfaces.
 
-No recordings, models, training runs, inference, SSH, systemd changes, or hardware
-are needed. Application behavior remains covered by the development tests.
+The benchmark check verifies the bundled input paths with a dry run. The
+checker needs no training, inference, SSH, systemd changes, or hardware.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import importlib.util
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 
@@ -42,7 +43,11 @@ PYTHON_COMMANDS = (
     "run/io_uart_bytes_to_parquet.py",
     "run/create_model_table.py",
     "run/create_metrics_word_tables.py",
+    "run/check_prediction_contract.py",
     "run/compare_prediction_models.py",
+    "run/post_add_prediction_column.py",
+    "run/post_unframe_prediction.py",
+    "run/prep_read_available_logs_to_parquet.py",
     "run/offline_predict_trt.py",
     "run/check_prepared_model.py",
     "run/jetson_check_native_runtime_parity.py",
@@ -146,6 +151,17 @@ def check_gui_files(gui_source: Path) -> None:
     print("Model engines and manifests are generated when a user deploys a model; they are not source files.", flush=True)
 
 
+def check_benchmark() -> None:
+    recordings = [f"data/test/recording{number:02}.parquet" for number in range(1, 7)]
+    for recording in recordings:
+        require_file(recording)
+    for mode in ("normal", "synthetic"):
+        arguments = shlex.split(command("bash", "metrics.sh", mode, "--dry-run"))
+        inputs = [argument for argument in arguments if argument.endswith(".parquet")]
+        require(inputs == recordings, f"Unexpected {mode} benchmark inputs: {inputs}")
+    print("PASS: both benchmark modes select the six bundled recordings", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gui-source", required=True, type=Path)
@@ -159,6 +175,7 @@ def main() -> None:
             "prepare_model.sh", "run/deploy_model.sh", "run/build_native.sh", "run/rebuild_native.sh",
         })
 
+    check_benchmark()
     check_python_sources()
     cmake = (ROOT / "native/CMakeLists.txt").read_text()
     for relative in re.findall(r"\b(?:live_core|live_runtime|uart|python)/[\w./-]+\.(?:cpp|hpp)\b", cmake):

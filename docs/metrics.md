@@ -1,6 +1,6 @@
 # Prediction metrics
 
-Run the preferred six-recording benchmark from the project root:
+Run the six-recording benchmark from the project root:
 
 ```bash
 ./metrics.sh normal
@@ -8,22 +8,9 @@ Run the preferred six-recording benchmark from the project root:
 ```
 
 Both commands evaluate published non-recovery 100 Hz models in `finished_models/`,
-using the `delayed_100hz/` variants by default. They use
-p02 head, p14 heart/head, and p16 head/heart/pelvis. `./metrics.sh` defaults to
-the normal run.
-
-Those six benchmark recordings are supplied separately under `data/true/`;
-they are not part of the included `data/live/` recordings. To evaluate an
-included recording instead, select it explicitly:
-
-```bash
-./create_prediction_metrics.sh --output-dir metrics/live \
-  --model ecg3_delayed_100hz finished_models data/live/p01/p01_out.parquet
-```
-
-Use held-out recordings when assessing performance on patients absent from
-training. Included models retain their saved names; the [model table](README.md)
-lists their public source directories.
+using the `delayed_100hz/` variants by default. They read `recording01.parquet`
+through `recording06.parquet` from `data/test/`. `./metrics.sh` defaults to the
+normal run.
 
 ## Model selection
 
@@ -50,8 +37,8 @@ For explicit recordings or a custom output root, use the general wrapper:
 
 ```bash
 ./create_prediction_metrics.sh --output-dir metrics/custom \
-  --model ecg3_delayed_100hz finished_models data/true/p02/p02_head.parquet \
-  data/true/p14/p14_heart.parquet
+  --model ecg3_delayed_100hz finished_models data/test/recording01.parquet \
+  data/test/recording03.parquet
 ```
 
 Both shortcut modes use `--only-missing`. Full prediction/event parquets are saved by
@@ -92,6 +79,8 @@ Benchmark settings and summary counts are saved under `.cache/` for subsequent
 additions. Existing normal CSV tables can be imported automatically with the
 default prediction settings. Older synthetic tables require a full run once to
 record the noise settings, preventing a mixture of old and new noise defaults.
+If your reports use older recording paths, rerun the benchmark before using
+`--add-model` or start with a fresh `--output-dir`.
 `--model` retains its existing behavior: it writes a comparison containing only
 the selected models. These options also work with `create_prediction_metrics.sh`.
 

@@ -168,7 +168,7 @@ def _update_input_file(path: Path, theta: float) -> None:
 
 
 def rotate_ecg(
-    gaugeFile: str | Path = "data/test/test_flagged.parquet",
+    gaugeFile: str | Path,
     inFile: str | Path | None = None,
 ):
     gauge_path = Path(gaugeFile)

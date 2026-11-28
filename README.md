@@ -15,8 +15,9 @@ This project presents a machine-learning-based hybrid ECG-POX R-peak detector fo
 The repository includes the research workflow and the real-time triggering system, from recorded physiological signals to a trained model and its use during live acquisition.
 
 This public distribution includes setup, data preparation, model training,
-evaluation, deployment and live operation. Annotated recordings are included
-under `data/live/`, with delayed 100 Hz models under `finished_models/base/`,
+evaluation, deployment and live operation. Training recordings are under
+`data/live/` and six held-out benchmark recordings are under `data/test/`.
+Delayed 100 Hz models are under `finished_models/base/`,
 `finished_models/slope/` and `finished_models/ecg-only/`. Training and metric
 outputs are generated locally. Development test suites,
 internal patches and deprecated executables are omitted.
@@ -48,9 +49,9 @@ with the Trigger GUI.
 
 ## Prediction metrics
 
-Run `./metrics.sh normal` or `./metrics.sh synthetic` for the preferred
-six-recording benchmark using non-recovery 100 Hz models. Add
-`--include-50hz` for both rates, or name a 50 Hz model explicitly. See the [metrics guide](docs/metrics.md) for model
+Run `./metrics.sh normal` or `./metrics.sh synthetic` to evaluate the six
+held-out recordings in `data/test/` with the three bundled delayed 100 Hz models.
+You can also evaluate your own models with the same scripts. See the [metrics guide](docs/metrics.md) for model
 selection, concurrent workers, incremental additions, saved predictions,
 cache reuse, synthetic settings, and report definitions.
 
