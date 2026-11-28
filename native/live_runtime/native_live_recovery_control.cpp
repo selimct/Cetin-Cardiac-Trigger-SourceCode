@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.dev>
+// Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.de>
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Standalone managed-service recovery control. Standard C++/Linux only; no Python.
 #include "dkfz_live/control_json.hpp"

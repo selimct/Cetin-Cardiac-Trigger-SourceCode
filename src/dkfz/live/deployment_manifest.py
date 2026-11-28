@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.dev>
+# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.de>
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Developed at the German Cancer Research Center (DKFZ).
 
@@ -366,7 +366,7 @@ def write_native_deployment_manifest(
         engine_crc32=engine_crc32,
     )
     contents = (
-        "# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.dev>\n"
+        "# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.de>\n"
         "# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0\n"
         "# Developed at the German Cancer Research Center (DKFZ).\n"
         "\n"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.dev>
+# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.de>
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 """Calibrate recovery from validation scores while keeping primary policy fixed."""

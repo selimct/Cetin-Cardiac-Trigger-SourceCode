@@ -1,5 +1,5 @@
 <!--
-# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.dev>
+# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.de>
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Developed at the German Cancer Research Center (DKFZ).
 -->
@@ -62,7 +62,7 @@ This work was authored in 2026 by **Furkan Selim Cetin** and developed at the
 
 ## Disclaimer
 
-Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.dev>
+Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.de>
 
 This software is provided "as is", without any warranty or condition. To the
 extent permitted by law, the copyright holder will not be liable for damages

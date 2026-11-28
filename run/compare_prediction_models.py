@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.dev>
+# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.de>
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Developed at the German Cancer Research Center (DKFZ).
 """Evaluate saved 50/100 Hz models on the same recordings and raw-time intervals.

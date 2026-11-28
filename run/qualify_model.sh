@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.dev>
+# Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.de>
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 set -euo pipefail
 qualification_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -56,7 +56,7 @@ from another model directory is rejected.
 
 ## Disclaimer
 
-Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.dev>
+Copyright (c) 2026 Furkan Selim Cetin <mail@furkancetin.de>
 
 This software is provided "as is", without any warranty or condition. To the
 extent permitted by law, the copyright holder will not be liable for damages
