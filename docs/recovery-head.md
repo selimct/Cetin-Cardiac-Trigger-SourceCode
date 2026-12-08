@@ -133,8 +133,10 @@ first model output after a reset, when no previous output frame is available.
 
 ## Add recovery to existing weights
 
-To add a frozen recovery head to every model in `finished_models/`, use the
-root script:
+The batch command works with single-output 50 Hz source models saved as
+`finished_models/MODEL/{best.pth,train_config.json}`. To create a source model
+from the bundled recordings, run `./train_models_lopo.sh normal --only slope_ecg3`.
+Then preview or run recovery training:
 
 ```bash
 ./train_finished_models_recovery.sh --recovery-models --dry-run
@@ -339,8 +341,8 @@ FP+FN and must meet its own FP budget. Otherwise
 Configure the rate with `recovery_min_extra_fp_per_minute` or the training flag
 `--recovery-min-extra-fp-per-minute`; set it to zero to disable the duration
 allowance. `recovery_max_fp_increase` remains configurable. For recalibration,
-`run/calibrate_recovery.py` accepts `--min-extra-fp-per-minute`; the mixed
-`update_model_thresholds.sh` workflow accepts `--recovery-min-extra-fp-per-minute`.
+`run/calibrate_recovery.py` accepts `--min-extra-fp-per-minute`. For a mixed
+collection, `run/post_backfill_thresholds.py` accepts `--recovery-min-extra-fp-per-minute`.
 The config and calibration-search CSV record validation duration and the actual
 budgets. These settings do not retrain weights or change the primary policy.
 
@@ -356,7 +358,7 @@ runtime policy settings afterward requires a fresh evaluation.
 To recalibrate only recovery from saved validation scores:
 
 ```bash
-./update_model_thresholds.sh recovery \
+.venv/bin/python run/calibrate_recovery.py \
   --config models/slope_ecg3_frozen_recovery/tuning/tuned_config.json \
   --validation-log models/slope_ecg3_frozen_recovery/tuning/tuned_all_events.parquet \
   --max-fp-increase 0.10 --apply
@@ -369,13 +371,15 @@ New two-output CV runs save `recovery_validation_predictions.parquet` at the
 selected deployment epoch and reference it as `recovery_validation_log` in the
 config. These contain inner-validation predictions, never outer test predictions.
 
-The default updater handles mixed single-output and two-output collections:
+To audit threshold policies for a collection of models with saved validation
+artifacts, run:
 
 ```bash
-./update_model_thresholds.sh finished_models --apply
+.venv/bin/python run/post_backfill_thresholds.py models
 ```
 
-For two-output models it recalibrates only recovery; primary, manual, FP and DER
+Add `--apply` to save the selected settings. For two-output models, it
+recalibrates only recovery. Primary, manual, FP and DER
 thresholds remain fixed. Use `--recovery-max-fp-increase` to override the allowance
 in this mixed-collection command. For older two-output CV runs without saved
 same-epoch predictions, `--rebuild-cv-validation` replays the saved inner

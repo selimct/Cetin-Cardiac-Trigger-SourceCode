@@ -41,6 +41,12 @@ from dkfz.live.training_config import (  # noqa: E402
 )
 from dkfz.live.artifact_discovery import published_model_directory  # noqa: E402
 
+GRADIENT_UPDATES_LABEL = "Gradient updates (final fit)"
+NOMINAL_UPDATES_NOTE = (
+    "Nominal updates = final-fit batches (mixed-precision overflow skips unrecorded)"
+)
+DEFAULT_NOTE = "* Current training defaults used for one or more values"
+
 
 @dataclass(frozen=True)
 class Row:
@@ -141,14 +147,40 @@ def gradient_update_counts(
     family = base if base.endswith("_cv") else base + "_cv"
     candidates.append(ROOT / "models" / family / method / "patient_frames.parquet")
     cache = next((path for path in candidates if path.is_file()), None)
-    if cache is None:
-        return None
+    verify_preprocessing = cache is None
+    if verify_preprocessing:
+        calibration_file = raw.get("threshold_calibration_file")
+        if not calibration_file:
+            return None
+        calibration_path = ROOT / calibration_file
+        if not calibration_path.is_file():
+            return None
+        prepared = json.loads(calibration_path.read_text(encoding="utf-8")).get(
+            "prepared_cache"
+        )
+        if not prepared:
+            return None
+        cache = ROOT / prepared
+        if not cache.is_file():
+            return None
 
     import pandas as pd
     import pyarrow.parquet as pq
     from dkfz.core.dataset import add_live_sequence_id
 
-    columns = pq.ParquetFile(cache).schema_arrow.names
+    parquet = pq.ParquetFile(cache)
+    columns = parquet.schema_arrow.names
+    if verify_preprocessing:
+        from dkfz.live.training_preprocessing import preprocessing_cache_settings
+
+        marker = "_preprocessing_settings"
+        if marker not in columns:
+            return None
+        first = next(parquet.iter_batches(batch_size=1, columns=[marker]), None)
+        settings = first.column(0)[0].as_py() if first is not None else None
+        if not settings or json.loads(settings) != preprocessing_cache_settings(values):
+            return None
+
     required = ["patient_id", "sid", "frame_idx"]
     if any(column not in columns for column in required):
         raise ValueError(f"Training cache lacks sequence identifiers: {cache}")
@@ -185,10 +217,10 @@ def gradient_update_counts(
     epochs = int(raw.get("selected_fixed_epoch") or values["num_epochs"])
     if min(window, batch, epochs) <= 0:
         raise ValueError("Window size, batch size, and epochs must be positive.")
+    split_on_gaps = bool(values.get("prediction_delay_frames", 0))
     windows = 0
     for _, patient in frames.groupby("patient_id", sort=False):
-        # Training remaps sequence IDs per patient, then uses this same helper.
-        sequences = add_live_sequence_id(patient.copy())
+        sequences = add_live_sequence_id(patient.copy(), split_on_gaps=split_on_gaps)
         lengths = sequences.groupby("sid", sort=False).size()
         windows += int((lengths - window + 1).clip(lower=0).sum())
     if windows == 0:
@@ -266,10 +298,13 @@ def build_rows(
             "puls_clip",
         )
     extras = []
-    if values["ecg_slope_mode"] != "none":
-        slope = f"{values['ecg_slope_mode']} ECG slopes"
-        if values["ecg_slope_mode"] in ("slow", "both"):
-            slope += f" ({values['ecg_slope_slow_window_samples'] / hz:g} s)"
+    slope_mode = values["ecg_slope_mode"]
+    if slope_mode != "none":
+        slope_type = "fast and slow" if slope_mode == "both" else slope_mode
+        slope = f"ECG1/ECG2 {slope_type} slopes"
+        if slope_mode in ("slow", "both"):
+            slow_window_s = values["ecg_slope_slow_window_samples"] / hz
+            slope += f" ({slow_window_s:g} s slow window)"
         extras.append(slope)
     if values["signal_quality_mode"] != "none":
         extras.append(f"signal quality ({values['signal_quality_mode']})")
@@ -282,11 +317,16 @@ def build_rows(
             "ecg_slope_mode",
             "signal_quality_mode",
         )
+    hidden_dim = fmt("hidden_dim")
     add(
-        "Architecture",
-        f"Unidirectional LSTM, {fmt('num_layers')} layers × {fmt('hidden_dim')} hidden units; "
-        "dense–ReLU–dense output head",
+        "LSTM backbone",
+        f"{fmt('num_layers')}-layer unidirectional LSTM, {hidden_dim} hidden units/layer",
         "num_layers",
+        "hidden_dim",
+    )
+    add(
+        "Output head",
+        f"Fully connected {hidden_dim} → {hidden_dim} → 1 logit, ReLU between layers",
         "hidden_dim",
     )
     add(
@@ -303,17 +343,20 @@ def build_rows(
     if raw.get("configured_max_epochs"):
         epochs += f" selected (maximum {raw['configured_max_epochs']})"
     add("Training epochs", epochs, "num_epochs")
-    updates = (
-        gradient_update_counts(config, raw, values)
-        if include_gradient_updates
-        else None
-    )
-    if updates is not None:
-        _, per_epoch, total = updates
+    if raw.get("gradient_updates_final_fit") is not None:
         add(
-            "Gradient updates (final fit)",
-            f"{total:,} nominal ({per_epoch:,}/epoch × {total // per_epoch} epochs)",
+            GRADIENT_UPDATES_LABEL,
+            raw["gradient_updates_final_fit"],
+            "gradient_updates_final_fit",
         )
+    elif include_gradient_updates:
+        updates = gradient_update_counts(config, raw, values)
+        if updates is not None:
+            _, per_epoch, total = updates
+            add(
+                GRADIENT_UPDATES_LABEL,
+                f"{total:,} nominal ({per_epoch:,}/epoch × {total // per_epoch} epochs)",
+            )
     add("Loss", "Binary cross-entropy with logits")
     loop = network_defaults()
     add(
@@ -417,15 +460,9 @@ def append_model_table(body, name: str, rows: list[Row], number: int) -> None:
                 element(properties, "shd", fill="DCE6F1")
             paragraph(cell, text, bold=index == 0)
     if any(row.source == "Default" for row in rows):
-        paragraph(
-            body, "* Includes values filled from current training defaults.", size=18
-        )
-    if any(row.parameter == "Gradient updates (final fit)" for row in rows):
-        paragraph(
-            body,
-            "Nominal updates count training batches; mixed-precision overflow skips are not recorded.",
-            size=18,
-        )
+        paragraph(body, DEFAULT_NOTE, size=18)
+    if any(row.parameter == GRADIENT_UPDATES_LABEL for row in rows):
+        paragraph(body, NOMINAL_UPDATES_NOTE, size=18)
 
 
 def write_docx(path: Path, name: str, config: Path, rows: list[Row]) -> None:

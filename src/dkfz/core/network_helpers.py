@@ -18,8 +18,11 @@ import torch
 
 from dkfz.live.event_matching import (
     DEFAULT_ERROR_ASSOCIATION_FRAMES,
-    compute_event_position_metrics,
     ERROR_WEIGHTS,
+    EVENT_COUNT_KEYS,
+    _positions,
+    compute_event_position_metrics,
+    event_metrics_from_counts,
 )
 
 
@@ -193,6 +196,24 @@ def evaluate_threshold_grid(
     ):
         raise ValueError("thresholds must contain finite values between 0 and 1.")
 
+    from dkfz.native import _live_core
+
+    sorted_targets = np.sort(_positions(target_rpeaks, "target_positions"))
+    exact_radius = int(exact_tolerance_frames)
+    if not 0 <= exact_radius <= error_association_frames:
+        raise ValueError(
+            "Require 0 <= exact_tolerance_frames <= error_association_frames"
+        )
+    outer_radius = int(outer_error_association_frames or 0)
+    max_radius = np.iinfo(np.int64).max
+    # Nonnegative frame positions have a signed int64 distance. Keep the
+    # general matcher for negative positions, which also accepts unsorted data.
+    native_radii = (
+        min(exact_radius, max_radius),
+        min(error_association_frames, max_radius),
+        min(max(outer_radius, 0), max_radius),
+    )
+    nonnegative_targets = sorted_targets.size == 0 or sorted_targets[0] >= 0
     search_rows: list[dict[str, float | int | bool | str | None]] = []
 
     for th in thresholds:
@@ -214,18 +235,34 @@ def evaluate_threshold_grid(
                 recovery_threshold=recovery_threshold,
                 holdoff_frames=holdoff_frames,
             )
-        stats = compute_event_position_metrics(
-            pred_peaks,
-            target_rpeaks,
-            error_association_frames=error_association_frames,
-            outer_error_association_frames=outer_error_association_frames,
-            exact_tolerance_frames=exact_tolerance_frames,
-        )
+        peaks = np.asarray(pred_peaks, dtype=np.int64)
+        if (
+            nonnegative_targets
+            and (peaks.size == 0 or peaks[0] >= 0)
+            and not np.any(peaks[1:] <= peaks[:-1])
+        ):
+            counts = _live_core.count_sorted_event_matches(
+                peaks, sorted_targets, *native_radii
+            )
+            stats = event_metrics_from_counts(
+                dict(zip(EVENT_COUNT_KEYS, counts)),
+                error_association_frames,
+                outer_error_association_frames,
+                exact_tolerance_frames,
+            )
+        else:
+            stats = compute_event_position_metrics(
+                pred_peaks,
+                target_rpeaks,
+                error_association_frames=error_association_frames,
+                outer_error_association_frames=outer_error_association_frames,
+                exact_tolerance_frames=exact_tolerance_frames,
+            )
         search_rows.append(
             {
                 "threshold": float(th),
                 "predicted_event_signature": hashlib.sha256(
-                    np.asarray(pred_peaks, dtype=np.int64).tobytes()
+                    peaks.tobytes()
                 ).hexdigest()[:16],
                 **stats,
                 "selectable_threshold": bool(float(th) > 0.0),

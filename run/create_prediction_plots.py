@@ -11,6 +11,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
@@ -28,6 +29,12 @@ from dkfz.live.threshold_analysis import (  # noqa: E402
     write_error_examples,
     write_threshold_dashboard,
 )
+
+PAPER_DASHBOARD_PANELS = {
+    "event_errors": "event_errors_by_threshold",
+    "rates": "detection_rates_by_threshold",
+    "tradeoff": "false_positives_vs_sensitivity",
+}
 
 
 def threshold_grid(step: float, configured_threshold: float) -> np.ndarray:
@@ -134,6 +141,8 @@ def create_pooled_prediction_dashboard(
     config_path: Path,
     dashboard_path: Path,
     threshold_step: float = 0.001,
+    standalone_titles: bool = True,
+    paper_style: bool = False,
 ) -> None:
     """Write a pooled dashboard and three standalone plots, preserving boundaries."""
     if not prediction_logs or len(prediction_logs) != len(metrics_jsons):
@@ -181,7 +190,125 @@ def create_pooled_prediction_dashboard(
         selection=selection,
         presentation="fixed",
         separate_plots=True,
+        standalone_titles=standalone_titles,
+        paper_style=paper_style,
     )
+
+
+def paper_plot_filename(model_name, prefix, input_scope="all_inputs"):
+    return f"{prefix}_{input_scope}_{model_name}.pdf"
+
+
+def plot_all_inputs(
+    *model_names,
+    save_dir="notebooks/plots_train",
+    recordings=None,
+    threshold_step=0.001,
+    config_paths=None,
+):
+    """Save the pooled threshold dashboard and its three individual panels."""
+    from dkfz.core.utils import getpyplot
+    from dkfz.live.artifact_discovery import discover_models
+
+    input_scope = "all_inputs" if recordings is None else "selected_inputs"
+    if recordings is None:
+        recordings = sorted((ROOT / "data/test").glob("recording*.parquet"))
+    elif isinstance(recordings, (str, Path)):
+        recordings = [recordings]
+
+    stems = [Path(recording).stem for recording in recordings]
+    if not stems:
+        raise ValueError("No test recordings found.")
+
+    skip_missing = config_paths is None and not model_names
+    if config_paths is None:
+        config_paths = {
+            model.name: model.directory / "train_config.json"
+            for model in discover_models(ROOT / "finished_models")
+        }
+    metrics_root = ROOT / "metrics"
+    save_root = ROOT / Path(save_dir).expanduser()
+    prefix = "prediction_all_events_compare"
+    saved = {}
+    outputs = {}
+
+    save_root.mkdir(parents=True, exist_ok=True)
+    plt = getpyplot()
+    with (
+        plt.rc_context({"axes.grid": True, "grid.alpha": 0.3}),
+        TemporaryDirectory(dir=save_root) as temp_dir,
+    ):
+        for name in model_names or config_paths:
+            delayed_name = f"{name}_delayed_100hz"
+            model_name = (
+                delayed_name if model_names and delayed_name in config_paths else name
+            )
+            if model_name not in config_paths:
+                raise ValueError(
+                    f"Unknown finished model {name!r}. Available: {', '.join(config_paths)}"
+                )
+            if model_name in saved:
+                continue
+
+            logs = []
+            for stem in stems:
+                full = (
+                    metrics_root / "prepped" / model_name / f"{prefix}_{stem}.parquet"
+                )
+                compact = (
+                    metrics_root / ".cache" / model_name / f"{prefix}_{stem}.arrow"
+                )
+                logs.append(
+                    full if full.is_file() or not compact.is_file() else compact
+                )
+            reports = [
+                metrics_root / model_name / f"{prefix}_{stem}_metrics.json"
+                for stem in stems
+            ]
+            missing = next(
+                (path for path in (*logs, *reports) if not path.is_file()), None
+            )
+            if missing is not None:
+                if skip_missing:
+                    continue
+                raise FileNotFoundError(
+                    f"Missing saved result: {missing}\n"
+                    f"Generate it with ./metrics.sh normal --model {model_name} --no-save-prepped"
+                )
+
+            model_dir = save_root / model_name
+            dashboard = model_dir / paper_plot_filename(
+                model_name, "threshold_dashboard", input_scope
+            )
+            staged_dashboard = Path(temp_dir) / model_name / "threshold_dashboard.pdf"
+            create_pooled_prediction_dashboard(
+                prediction_logs=logs,
+                metrics_jsons=reports,
+                config_path=config_paths[model_name],
+                dashboard_path=staged_dashboard,
+                threshold_step=threshold_step,
+                standalone_titles=False,
+                paper_style=True,
+            )
+            for panel, label in PAPER_DASHBOARD_PANELS.items():
+                destination = model_dir / paper_plot_filename(
+                    model_name, label, input_scope
+                )
+                outputs[destination] = staged_dashboard.with_stem(
+                    f"{staged_dashboard.stem}_{panel}"
+                )
+            outputs[dashboard] = staged_dashboard
+            saved[model_name] = dashboard
+
+        if not saved:
+            raise FileNotFoundError(
+                "No finished model has saved results for all requested recordings."
+            )
+        for destination, staged in outputs.items():
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            staged.replace(destination)
+
+    return saved
 
 
 def create_prediction_plots(

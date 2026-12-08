@@ -27,7 +27,7 @@ Options:
   --jobs N                   Evaluate up to N recordings concurrently (default 1).
                             CUDA workers share the selected GPU.
   --word-tables             Update metrics/Tables_metrics.docx (both modes share
-                            the document). Three 100 Hz models; omit 90 Hz in Word.
+                            the document). Three 100 Hz paper models; omit 90 Hz in Word.
   --word-tables-only        Create/update both Word tables from saved CSV reports.
                             Never run metrics, predictions, or plots. Both modes
                             are exported regardless of the normal/synthetic mode.

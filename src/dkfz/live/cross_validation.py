@@ -706,6 +706,7 @@ def select_joint_inner_epoch_threshold(
     joint_rows: list[dict[str, Any]] = []
     best_sensitivity_by_epoch: dict[int, float] = {}
     num_epochs = len(inner_results[0].validation_losses)
+    validation_cache: dict[Path, tuple[DataLoader, pd.DataFrame]] = {}
 
     for epoch in range(1, num_epochs + 1):
         prediction_frames = [
@@ -718,6 +719,7 @@ def select_joint_inner_epoch_threshold(
                 input_dim=input_dim,
                 device=device,
                 save_predictions=False,
+                validation_cache=validation_cache,
             )
             for result in inner_results
         ]
@@ -784,6 +786,7 @@ def select_joint_inner_epoch_threshold(
             input_dim=input_dim,
             device=device,
             save_predictions=True,
+            validation_cache=validation_cache,
         )
         for result in inner_results
     )
@@ -1067,29 +1070,63 @@ def _predict_inner_at_epoch(
     input_dim: int,
     device: torch.device,
     save_predictions: bool = True,
+    validation_cache: dict[Path, tuple[DataLoader, pd.DataFrame]] | None = None,
 ) -> pd.DataFrame:
     checkpoint = result.checkpoint_for_epoch(selected_epoch)
     if not checkpoint.is_file():
         raise FileNotFoundError(f"Missing inner epoch checkpoint: {checkpoint}")
-    frames, _ = _prepare_fold_frames(
-        patient_frames,
-        training_patient_ids=result.fold.training_patient_ids,
-        evaluation_patient_id=result.fold.validation_patient_id,
-        evaluation_split=VAL_SPLIT,
-        signal_quality_mode=str(kwargs["signal_quality_mode"]),
-        signal_quality_stats=result.signal_quality_stats,
+    target_col = str(kwargs["target_col"])
+    prediction_columns = (
+        PATIENT_ID_COL,
+        "sid",
+        "frame_idx",
+        "raw_idx",
+        "time_ms",
+        "source_file",
+        target_col,
+        "prob",
+        "recovery_prob",
+        "prediction_delay_frames",
+        "raw_frame_end_idx",
+        "observed_frame_idx",
+        "observed_raw_idx",
+        "observed_raw_frame_end_idx",
+        "observed_time_ms",
     )
-    val_frame = _split_dataframe(frames, VAL_SPLIT)
-    dataset, loader = _build_loader(
-        val_frame,
-        feature_cols=feature_cols,
-        target_col=str(kwargs["target_col"]),
-        window_size=int(kwargs["window_size"]),
-        batch_size=int(kwargs["batch_size"]),
-        shuffle=False,
-        recovery_head=bool(kwargs.get("recovery_head", False)),
-        prediction_delay_frames=int(kwargs.get("prediction_delay_frames", 0)),
+    cached = (
+        validation_cache.get(result.fold_dir) if validation_cache is not None else None
     )
+    if cached is None:
+        frames, _ = _prepare_fold_frames(
+            patient_frames,
+            training_patient_ids=result.fold.training_patient_ids,
+            evaluation_patient_id=result.fold.validation_patient_id,
+            evaluation_split=VAL_SPLIT,
+            signal_quality_mode=str(kwargs["signal_quality_mode"]),
+            signal_quality_stats=result.signal_quality_stats,
+        )
+        val_frame = _split_dataframe(frames, VAL_SPLIT)
+        # Retain model inputs and output metadata in the cached dataset.
+        # Older prepared frames can use idx for sequence boundaries.
+        required_columns = (*feature_cols, *prediction_columns, "idx")
+        val_frame = val_frame.loc[:, val_frame.columns.intersection(required_columns)]
+        dataset, loader = _build_loader(
+            val_frame,
+            feature_cols=feature_cols,
+            target_col=target_col,
+            window_size=int(kwargs["window_size"]),
+            batch_size=int(kwargs["batch_size"]),
+            shuffle=False,
+            recovery_head=bool(kwargs.get("recovery_head", False)),
+            prediction_delay_frames=int(kwargs.get("prediction_delay_frames", 0)),
+        )
+        rows = validation_window_rows(dataset)
+        rows[PATIENT_ID_COL] = result.fold.validation_patient_id
+        base_rows = rows.loc[:, rows.columns.intersection(prediction_columns)]
+        if validation_cache is not None:
+            validation_cache[result.fold_dir] = (loader, base_rows)
+    else:
+        loader, base_rows = cached
     model = build_ecg_rnn(
         input_dim=input_dim,
         hidden_dim=int(kwargs["hidden_dim"]),
@@ -1105,33 +1142,11 @@ def _predict_inner_at_epoch(
         device=device,
         use_amp=bool(kwargs["use_amp"]),
     )
-    rows = validation_window_rows(dataset)
+    rows = base_rows.copy(deep=False)
     rows["prob"] = probabilities[:, 0] if probabilities.ndim == 2 else probabilities
     if probabilities.ndim == 2:
         rows["recovery_prob"] = probabilities[:, 1]
-    rows["outer_test_patient_id"] = None
-    rows[PATIENT_ID_COL] = result.fold.validation_patient_id
-    keep_cols = [
-        col
-        for col in (
-            PATIENT_ID_COL,
-            "sid",
-            "frame_idx",
-            "raw_idx",
-            "time_ms",
-            "source_file",
-            str(kwargs["target_col"]),
-            "prob",
-            "recovery_prob",
-            "prediction_delay_frames",
-            "raw_frame_end_idx",
-            "observed_frame_idx",
-            "observed_raw_idx",
-            "observed_raw_frame_end_idx",
-            "observed_time_ms",
-        )
-        if col in rows.columns
-    ]
+    keep_cols = [col for col in prediction_columns if col in rows.columns]
     predictions = rows[keep_cols].copy()
     if save_predictions:
         predictions.to_parquet(

@@ -11,6 +11,7 @@
 #include <pybind11/stl.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -21,6 +22,53 @@ using namespace dkfz::live;
 
 namespace
 {
+
+struct EventMatchCounts
+{
+    std::size_t early = 0;
+    std::size_t exact = 0;
+    std::size_t late = 0;
+
+    std::size_t total() const { return early + exact + late; }
+};
+
+EventMatchCounts claim_event_positions(
+    std::vector<std::int64_t> &predicted,
+    std::vector<std::int64_t> &targets,
+    std::int64_t radius)
+{
+    EventMatchCounts counts;
+    std::size_t p = 0, t = 0, unmatched_p = 0, unmatched_t = 0;
+    // Both streams are sorted nonnegative frame indices. Compact the
+    // unclaimed events in place for the next matching tier.
+    while (p < predicted.size() && t < targets.size())
+    {
+        const auto delta = predicted[p] - targets[t];
+        if (delta < -radius)
+        {
+            predicted[unmatched_p++] = predicted[p++];
+        }
+        else if (delta > radius)
+        {
+            targets[unmatched_t++] = targets[t++];
+        }
+        else
+        {
+            counts.early += delta < 0;
+            counts.exact += delta == 0;
+            counts.late += delta > 0;
+            ++p;
+            ++t;
+        }
+    }
+    while (p < predicted.size())
+        predicted[unmatched_p++] = predicted[p++];
+    while (t < targets.size())
+        targets[unmatched_t++] = targets[t++];
+    predicted.resize(unmatched_p);
+    targets.resize(unmatched_t);
+    return counts;
+}
 
 template <typename T>
 T value_or(const py::dict &values, const char *key, T fallback)
@@ -691,6 +739,39 @@ PYBIND11_MODULE(_live_core, module)
             py::arg("sid") = 0);
 
     module.def(
+        "count_sorted_event_matches",
+        [](py::array_t<std::int64_t, py::array::c_style> predicted,
+           py::array_t<std::int64_t, py::array::c_style> targets,
+           std::int64_t exact_radius,
+           std::int64_t position_radius,
+           std::int64_t outer_radius)
+        {
+            if (predicted.ndim() != 1 || targets.ndim() != 1)
+                throw std::invalid_argument("event positions must be one-dimensional");
+            auto remaining_predicted = std::vector<std::int64_t>(
+                predicted.data(), predicted.data() + predicted.size());
+            auto remaining_targets = std::vector<std::int64_t>(
+                targets.data(), targets.data() + targets.size());
+            auto exact_count = claim_event_positions(
+                remaining_predicted, remaining_targets, 0).total();
+            if (exact_radius > 0)
+                exact_count += claim_event_positions(
+                    remaining_predicted, remaining_targets, exact_radius).total();
+            const auto position = claim_event_positions(
+                remaining_predicted, remaining_targets, position_radius);
+            EventMatchCounts outer;
+            if (outer_radius > position_radius)
+                outer = claim_event_positions(
+                    remaining_predicted, remaining_targets, outer_radius);
+            return std::array<std::size_t, 9>{
+                exact_count, position.total(), position.early, position.late,
+                outer.total(), outer.early, outer.late,
+                remaining_predicted.size(), remaining_targets.size(),
+            };
+        },
+        "Count matches between sorted, unique, nonnegative frame positions.");
+
+    module.def(
         "streaming_trigger_peaks",
         [](py::array_t<float, py::array::c_style | py::array::forcecast> probabilities,
            double threshold,
@@ -705,11 +786,20 @@ PYBIND11_MODULE(_live_core, module)
             const auto values = probabilities.unchecked<1>();
             StreamingTriggerDetector detector(threshold, holdoff_frames);
             std::vector<std::int64_t> peaks;
+            bool previous_above_threshold = false;
             for (py::ssize_t index = 0; index < values.shape(0); ++index)
             {
+                const double probability = values(index);
+                const bool above_threshold = probability >= threshold;
+                // With recovery and early emission disabled, the first below-
+                // threshold frame closes the excursion. Further below-threshold
+                // frames cannot affect the detector's frame-index-based holdoff.
+                if (!above_threshold && !previous_above_threshold)
+                    continue;
+                previous_above_threshold = above_threshold;
                 const auto frame_idx = frame_offset + index;
                 auto event = detector.update(
-                    static_cast<double>(values(index)),
+                    probability,
                     frame_idx,
                     frame_idx,
                     std::nullopt,

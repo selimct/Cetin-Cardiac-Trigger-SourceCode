@@ -51,9 +51,9 @@ with the Trigger GUI.
 
 Run `./metrics.sh normal` or `./metrics.sh synthetic` to evaluate the six
 held-out recordings in `data/test/` with the three bundled delayed 100 Hz models.
-You can also evaluate your own models with the same scripts. See the [metrics guide](docs/metrics.md) for model
-selection, concurrent workers, incremental additions, saved predictions,
-cache reuse, synthetic settings, and report definitions.
+You can also evaluate your own models with the same scripts. The
+[metrics guide](docs/metrics.md) covers model selection, concurrent workers,
+cache reuse, synthetic settings, and Word and LaTeX export.
 
 ## Authorship
 

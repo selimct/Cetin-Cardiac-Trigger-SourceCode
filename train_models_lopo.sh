@@ -114,7 +114,7 @@ Examples:
   ./train_models_lopo.sh --patient-root data/live
 
 For two-output threshold calibration, use:
-  ./update_model_thresholds.sh --help
+  .venv/bin/python run/calibrate_recovery.py --help
 To preserve the original detector, use recovery-only. It adds frozen-head
 nested LOPO to finished_models sources and publishes MODEL_lopo_recovery.
 The reselect-thresholds subcommand supports single-output models only.

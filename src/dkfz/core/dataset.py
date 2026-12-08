@@ -16,12 +16,15 @@ def _frame_index_col(df, preferred="frame_idx"):
     return preferred
 
 
-def add_live_sequence_id(df, sid_col="sid", frame_idx_col="frame_idx", idx_col=None):
+def add_live_sequence_id(
+    df, sid_col="sid", frame_idx_col="frame_idx", idx_col=None, *, split_on_gaps=False
+):
     """Add or normalize the live sequence id.
 
-    Live frame tables use `frame_idx` as the 50 Hz frame index within a
+    Live frame tables use `frame_idx` as the frame index within a
     sequence. Older tables with `idx` are accepted as a fallback. The resulting
-    `sid` is a zero-based integer sequence id.
+    `sid` is a zero-based integer sequence id. With `split_on_gaps`, consecutive
+    rows in a sequence must have consecutive frame indices.
     """
     frame_idx_col = _frame_index_col(df, idx_col or frame_idx_col)
     if frame_idx_col not in df.columns:
@@ -31,8 +34,14 @@ def add_live_sequence_id(df, sid_col="sid", frame_idx_col="frame_idx", idx_col=N
             df[sid_col] = 0
         return df
 
-    diffs = df[frame_idx_col].diff().fillna(1)
-    is_new_sequence = diffs <= 0
+    diffs = df[frame_idx_col].diff()
+    if split_on_gaps:
+        changed = diffs.ne(1)
+        if sid_col in df.columns:
+            changed |= df[sid_col].ne(df[sid_col].shift())
+        df[sid_col] = changed.cumsum()
+
+    is_new_sequence = diffs.fillna(1).le(0)
     if sid_col in df.columns:
         is_new_sequence |= df[sid_col].ne(df[sid_col].shift()).fillna(False)
 
@@ -184,12 +193,9 @@ class SlidingWindowDataset(Dataset):
             )
         self.recovery_head = bool(recovery_head)
         df = df.copy()
-        if prediction_delay_frames and "frame_idx" in df:
-            changed = df["frame_idx"].diff().ne(1)
-            if "sid" in df:
-                changed |= df.sid.ne(df.sid.shift())
-            df["sid"] = changed.cumsum()
-        df = add_live_sequence_id(df)
+        df = add_live_sequence_id(
+            df, split_on_gaps=bool(prediction_delay_frames and "frame_idx" in df)
+        )
         self.X = torch.tensor(df[feature_cols].values, dtype=torch.float32)
         self.y = torch.tensor(df[target_col].values, dtype=torch.float32)
         self.seq_id = torch.tensor(df["sid"].values, dtype=torch.long)

@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from dkfz.core.network_helpers import ThresholdSelection, evaluate_threshold_grid
+from dkfz.core.utils import cm_to_inch
 from dkfz.live.event_matching import (
     DEFAULT_ERROR_ASSOCIATION_FRAMES,
     EVENT_COUNT_KEYS,
@@ -31,6 +32,17 @@ from dkfz.live.triggers import StreamingHoldoffLocalMaxTrigger
 
 DEFAULT_ERROR_PLOTS = 12
 DEFAULT_ERROR_WINDOW_FRAMES = 25
+PAPER_FIGURE_WIDTH_CM = 50
+# Match the intended text sizes after LaTeX scales a panel to 15 cm wide.
+_APPENDIX_SCALE = 15 / PAPER_FIGURE_WIDTH_CM
+_APPENDIX_TEXT_STYLE = {
+    "font.size": 9 / _APPENDIX_SCALE,
+    "axes.titlesize": 12 / _APPENDIX_SCALE,
+    "axes.labelsize": 11 / _APPENDIX_SCALE,
+    "xtick.labelsize": 10 / _APPENDIX_SCALE,
+    "ytick.labelsize": 10 / _APPENDIX_SCALE,
+    "legend.fontsize": 9 / _APPENDIX_SCALE,
+}
 
 
 def fixed_threshold_analysis(
@@ -464,7 +476,7 @@ def _matplotlib_modules():
     return getpyplot(), PdfPages
 
 
-def _legend(axis, *, fontsize: int, loc: str, ncols: int = 1):
+def _legend(axis, *, fontsize: int | None, loc: str, ncols: int = 1):
     legend = axis.legend(
         fontsize=fontsize,
         loc=loc,
@@ -478,14 +490,15 @@ def _legend(axis, *, fontsize: int, loc: str, ncols: int = 1):
     return legend
 
 
-def _style_axis(axis, *, title_size: int = 18) -> None:
-    axis.title.set_fontsize(title_size)
-    axis.xaxis.label.set_fontsize(15)
-    axis.yaxis.label.set_fontsize(15)
+def _style_axis(axis, *, paper_style: bool) -> None:
+    if not paper_style:
+        axis.title.set_fontsize(18)
+        axis.xaxis.label.set_fontsize(15)
+        axis.yaxis.label.set_fontsize(15)
+        axis.tick_params(axis="both", which="major", labelsize=12)
     axis.tick_params(
         axis="both",
         which="major",
-        labelsize=12,
         width=0.9,
         length=5,
     )
@@ -494,7 +507,9 @@ def _style_axis(axis, *, title_size: int = 18) -> None:
         spine.set_linewidth(0.9)
 
 
-def _plot_threshold_event_errors(axis, search: pd.DataFrame) -> None:
+def _plot_threshold_event_errors(
+    axis, search: pd.DataFrame, *, paper_style: bool
+) -> None:
     threshold = search["threshold"].to_numpy(dtype=float)
     axis.plot(
         threshold,
@@ -526,11 +541,11 @@ def _plot_threshold_event_errors(axis, search: pd.DataFrame) -> None:
         label="FN",
     )
     axis.set(title="Unique event errors", xlabel="Threshold", ylabel="Count")
-    _legend(axis, fontsize=11, loc="upper left")
+    _legend(axis, fontsize=None if paper_style else 11, loc="upper left")
 
 
 def _plot_threshold_rates(
-    axis, search: pd.DataFrame, selection: ThresholdSelection
+    axis, search: pd.DataFrame, selection: ThresholdSelection, *, paper_style: bool
 ) -> None:
     threshold = search["threshold"].to_numpy(dtype=float)
     axis.plot(
@@ -580,11 +595,16 @@ def _plot_threshold_rates(
         ylabel="Percent",
         ylim=(-2, 105),
     )
-    _legend(axis, fontsize=10, loc="center left")
+    _legend(axis, fontsize=None if paper_style else 10, loc="center left")
 
 
 def _plot_threshold_tradeoff(
-    axis, search: pd.DataFrame, selection: ThresholdSelection, selected_label: str
+    axis,
+    search: pd.DataFrame,
+    selection: ThresholdSelection,
+    selected_label: str,
+    *,
+    paper_style: bool,
 ) -> None:
     eligible = search["sensitivity_floor_met"].to_numpy(dtype=bool)
     scatter = axis.scatter(
@@ -645,10 +665,13 @@ def _plot_threshold_tradeoff(
         xlabel="Unmatched FP",
         ylabel="TP Se (%)",
     )
-    _legend(axis, fontsize=10, loc="lower right")
+    _legend(axis, fontsize=None if paper_style else 10, loc="lower right")
     colorbar = axis.figure.colorbar(scatter, ax=axis)
-    colorbar.set_label("Threshold", fontsize=14)
-    colorbar.ax.tick_params(labelsize=11, width=0.8, length=4)
+    colorbar.set_label("Threshold")
+    if not paper_style:
+        colorbar.ax.yaxis.label.set_fontsize(14)
+        colorbar.ax.tick_params(labelsize=11)
+    colorbar.ax.tick_params(width=0.8, length=4)
     colorbar.outline.set_linewidth(0.8)
 
 
@@ -658,10 +681,12 @@ def _decorate_threshold_panel(
     selection: ThresholdSelection,
     previous_threshold: float | None,
     applied_threshold: float | None,
+    *,
+    paper_style: bool,
 ) -> None:
     threshold = search["threshold"].to_numpy(dtype=float)
     eligible = search["sensitivity_floor_met"].to_numpy(dtype=bool)
-    _style_axis(axis)
+    _style_axis(axis, paper_style=paper_style)
     if eligible.any():
         axis.fill_between(
             threshold,
@@ -705,11 +730,15 @@ def write_threshold_dashboard(
     previous_metrics: dict[str, float | int] | None = None,
     applied_threshold: float | None = None,
     separate_plots: bool = False,
+    standalone_titles: bool = True,
+    paper_style: bool = False,
 ) -> None:
     """Write a vector dashboard and optionally render its three plots separately.
 
     Standalone plots use fresh figures and the same data/renderers as the
     dashboard. Their names append _event_errors, _rates, and _tradeoff.
+    Set standalone_titles=False to hide the headings on those plots.
+    Paper panels size their text for reproduction at 15 cm wide.
     """
     if presentation not in {"training", "comparison", "fixed"}:
         raise ValueError("presentation must be 'training', 'comparison', or 'fixed'.")
@@ -729,25 +758,40 @@ def write_threshold_dashboard(
     figure, axes = plt.subplots(
         2,
         2,
-        figsize=(15.5, 10.5),
+        figsize=cm_to_inch(PAPER_FIGURE_WIDTH_CM, 30) if paper_style else (15.5, 10.5),
         constrained_layout=True,
     )
     count_axis, rate_axis, tradeoff_axis, summary_axis = axes.flat
 
     panels = (
-        ("event_errors", lambda axis: _plot_threshold_event_errors(axis, search)),
-        ("rates", lambda axis: _plot_threshold_rates(axis, search, selection)),
+        (
+            "event_errors",
+            lambda axis: _plot_threshold_event_errors(
+                axis, search, paper_style=paper_style
+            ),
+        ),
+        (
+            "rates",
+            lambda axis: _plot_threshold_rates(
+                axis, search, selection, paper_style=paper_style
+            ),
+        ),
         (
             "tradeoff",
             lambda axis: _plot_threshold_tradeoff(
-                axis, search, selection, selected_label
+                axis, search, selection, selected_label, paper_style=paper_style
             ),
         ),
     )
     for axis, (_name, render) in zip((count_axis, rate_axis, tradeoff_axis), panels):
         render(axis)
         _decorate_threshold_panel(
-            axis, search, selection, previous_threshold, applied_threshold
+            axis,
+            search,
+            selection,
+            previous_threshold,
+            applied_threshold,
+            paper_style=paper_style,
         )
 
     chosen = selection.metrics
@@ -843,8 +887,8 @@ def write_threshold_dashboard(
         1.0,
         "\n".join(summary_lines),
         va="top",
-        family="monospace",
-        fontsize=11,
+        family=None if paper_style else "monospace",
+        fontsize=None if paper_style else 11,
     )
     figure.savefig(
         path,
@@ -861,21 +905,36 @@ def write_threshold_dashboard(
     )
     plt.close(figure)
 
-    if separate_plots:
+    if not separate_plots:
+        return
+    with plt.rc_context(_APPENDIX_TEXT_STYLE if paper_style else {}):
         for name, render in panels:
+            size = (
+                cm_to_inch(PAPER_FIGURE_WIDTH_CM, 15 if name == "tradeoff" else 20)
+                if paper_style
+                else (8.0, 5.5)
+            )
             panel_figure, panel_axis = plt.subplots(
-                figsize=(8.0, 5.5), constrained_layout=True
+                figsize=size, constrained_layout=True
             )
             try:
                 render(panel_axis)
                 _decorate_threshold_panel(
-                    panel_axis, search, selection, previous_threshold, applied_threshold
+                    panel_axis,
+                    search,
+                    selection,
+                    previous_threshold,
+                    applied_threshold,
+                    paper_style=paper_style,
                 )
+                title = panel_axis.get_title()
+                if not standalone_titles:
+                    panel_axis.set_title("")
                 panel_figure.savefig(
                     path.with_name(f"{path.stem}_{name}.pdf"),
                     bbox_inches="tight",
                     metadata={
-                        "Title": panel_axis.get_title(),
+                        "Title": title,
                         "Author": "DKFZ live ECG analysis pipeline",
                         "Subject": "Event timing tiers and threshold efficiency",
                     },

@@ -300,11 +300,12 @@ model name `my_model_cv` and source directory
 Create an editable Word table from a saved configuration:
 
 ```bash
-.venv/bin/python run/create_model_table.py --config finished_models/ecg3/train_config.json
+.venv/bin/python run/create_model_table.py \
+  --config finished_models/base/delayed_100hz/train_config.json
 ```
 
-The report is written to `dbg/ecg3/ecg3_parameters.docx`. You can also pass a
-model directory or use `--modelname ecg3` to find an unambiguous config in
+The report is written to `dbg/ecg3_delayed_100hz/ecg3_delayed_100hz_parameters.docx`.
+You can also pass a model directory or use `--modelname` to find an unambiguous config in
 `finished_models/` or `models/` (including nested LOPO directories). With an
 explicit config, `--modelname` overrides the report's output directory name.
 
@@ -312,16 +313,16 @@ Pass multiple model directories, names, or config paths to create **one Word
 document** with each model's table starting on a new page:
 
 ```bash
-.venv/bin/python run/create_model_table.py finished_models/ecg3 finished_models/slope_ecg3
+.venv/bin/python run/create_model_table.py \
+  finished_models/base/delayed_100hz finished_models/slope/delayed_100hz \
+  --modelname paper_models
 ```
 
-This writes `dbg/model_tables/ecg3__slope_ecg3_parameters.docx`. Input order is
+This writes `dbg/model_tables/paper_models_parameters.docx`. Input order is
 preserved. Captions are numbered `Table S1`, `Table S2`, etc., restarting at 1
 in each document. Each caption reads “Model architecture and training parameters
 for the <modelname> model.” You may also repeat `--config` for multiple JSON files. Use explicit
 paths if a short model name matches more than one saved configuration.
-For a custom combined filename, append `--modelname paper_models` to write
-`dbg/model_tables/paper_models_parameters.docx`.
 
 The compact two-column table groups the main architecture, input/preprocessing,
 training, validation, and detection settings into about 15 rows. Inactive features
@@ -333,10 +334,12 @@ Single-model reports are named `dbg/<modelname>/<modelname>_parameters.docx`. Co
 model artifacts are only read; the script writes exclusively under `dbg/` and
 does not start training or require additional Word libraries.
 
-For LOPO models, the report also looks for the saved
+The report uses a saved `gradient_updates_final_fit` count when available.
+For LOPO models without a saved count, the report looks for the saved
 `models/<modelname>_cv/<cv_method>/patient_frames.parquet` cache (or its recorded
 location). It reads only patient, sequence, frame-index, and recording identifiers.
 The final-fit update count uses valid windows within each sequence, rounds batches
 up per epoch, and multiplies by the selected epoch count. It excludes CV fits.
+For delayed models, each window also requires contiguous frame indices.
 The count is nominal: mixed-precision overflow skips are not recorded. If the
 cache is absent, the row is omitted; no frames are regenerated.

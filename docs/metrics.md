@@ -121,11 +121,10 @@ Microsoft Word tables:
 Both commands update **`metrics/Tables_metrics.docx`**. Each replaces its own
 results section and preserves the other section. On the first export, a section
 without exported results is explicitly marked as pending. The document also
-contains Tables S1–S3 for Base (`ecg3_delayed_100hz`), ECG-only
-(`ecg3_nopuls_delayed_100hz`), and Slope (`slope_slow_ecg3_delayed_100hz`). Only
-these three non-recovery **100 Hz** models appear in Word, even when the general
-benchmark includes other models. The normal table includes the Siemens vendor
-baseline; the synthetic table contains the three models grouped by frequency.
+contains Tables S1–S3 for the non-recovery **100 Hz** Base (`ecg3_delayed_100hz`),
+ECG-only (`ecg3_nopuls_delayed_100hz`), and Slope (`slope_slow_ecg3_delayed_100hz`)
+models. The normal table includes these models and the Siemens vendor baseline.
+The synthetic table groups the three models by frequency.
 **90 Hz is omitted from Word**, while the benchmark and CSV/TXT outputs retain
 their existing frequency sweep. Missing model results appear as an em dash.
 
@@ -137,12 +136,16 @@ Matching tolerances are stated beneath each table; the template's historical
 “No Tolerance” wording is replaced because the 100 Hz exact tier has a tolerance.
 Coverage and the source report path are also recorded.
 
-S tables read the saved model configurations, including normalization, features,
-architecture, input window, training settings, validation and selection policy,
-training patients, detection threshold/holdoff, prediction delay, and matching
-tolerances. These describe the saved configuration; manual prediction overrides
-do not change them. Exporting does not read training caches or run training or
-inference. Gradient updates are marked unrecorded unless saved in the config.
+S tables list the saved model configurations, including normalization, feature
+columns, the LSTM backbone and output head, training settings, validation and
+selection policy, training patients, detection threshold and holdoff, prediction
+delay, and matching tolerances.
+Both exporters use a saved final-fit update count when present. Otherwise they
+count valid sliding windows from the matching local LOPO frame cache, round
+batches up per epoch, and multiply by the number of final training epochs.
+The reconstructed count is nominal because the histories omit mixed-precision
+overflow skips. If there is no saved count or cache, the row reads
+`Unavailable`. Exporting reads existing files without running training or inference.
 
 `--output-dir metrics/custom` puts the shared document under that root;
 `--no-recovery` uses its `current_only/` subdirectory. Use
@@ -196,10 +199,51 @@ saved model names when the original publication path is absent. The wrapper
 passes its selected config paths automatically. Updating an unrelated Word
 document is rejected to avoid overwriting it.
 
-The reusable layout is included in `config/word_tables/template.xml`, with
-old results and figures removed. Generation
-uses the Python standard library and the project's existing reporting code; no
-Word package or Microsoft Word installation is required.
+To refresh only S1–S3 in `metrics/Tables_metrics.docx`, run the model-table export.
+
+```bash
+.venv/bin/python run/create_metrics_word_tables.py --model-tables-only
+```
+
+The reusable layout is included in `config/word_tables/template.xml`. The
+exporter creates Word files directly using the project's reporting code.
+
+### LaTeX appendix dashboards and tables
+
+Run the LaTeX export from the repository root to generate the dashboard and table
+pairs for Base, ECG-only, and Slope. Each model has a page of dashboard panels
+followed by its configuration table on the next page.
+
+```bash
+.venv/bin/python run/create_metrics_word_tables.py --format latex
+```
+
+To generate the dashboard PDFs for a fresh checkout, run `./metrics.sh normal`,
+then run the LaTeX exporter with `--refresh-plots`. It reads the saved prediction
+logs and metric reports and writes the figures to `notebooks/plots_train/`.
+At 15 cm wide on the page, the panels use approximately 9 pt legends, 10 pt
+tick labels, and 11 pt axis labels.
+
+If you have the Extended model (`ecg3_ws150_delayed_100hz`, 150 frames), add
+`--include-extended` and supply its saved configuration with
+`--model-config ecg3_ws150_delayed_100hz=path/to/train_config.json`. Run the
+benchmark for that model first if you also want its figures or synthetic results.
+
+Copy the contents of `metrics/paper_models_parameters.tex` into the appendix,
+or include it with `\input`. The fragment uses
+`\usepackage{booktabs,float,graphicx,subcaption,tabularx}` and automatic table
+numbering without `\label` commands. The figure paths start with
+`plots_train/`. When compiling from the repository root, add
+`\graphicspath{{notebooks/}}` to the preamble. Use `--output` to name a
+different `.tex` file.
+
+With the saved report available, the export also writes
+`paper_synthetic_metrics.tex` beside the appendix. It
+contains two standalone `booktabs` tables for synthetic detection rates and
+raw event counts for the selected models. The default source is
+`metrics/synthetic/prediction_metrics_overview.csv`. Pass `--synthetic-csv`
+to use another saved pooled report. Frequency filtering, outer-error accounting,
+and missing value formatting follow the Word export.
 
 Reports go under `metrics/` for normal runs and `metrics/synthetic/` for synthetic
 runs. Each has `prediction_metrics_overview.{txt,csv}` for pooled results and
@@ -227,7 +271,8 @@ rebuilding the full overview from saved predictions corrects those counts.
 
 The sweep uses main frequencies 190, 90, 80, 40, 20, and 10 Hz. Add
 `--exclude-low-frequencies` to omit 20 and 10 Hz. Use `--save-synthetic` to
-also save modified inputs under `data/synthetic/`; raw recordings remain intact.
+also save modified inputs under `data/synthetic/`, grouped by noise settings
+and by subject when the filename includes a subject identifier.
 
 Synthetic metrics default to **0.6 noise amplitude**, scaling every
 added component together. To restore full amplitude, use a separate report
